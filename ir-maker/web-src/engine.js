@@ -454,7 +454,9 @@
 
   function understand(log, text, today) {
     var ctx = parseRequest(log, text);
-    var rule = null; for (var i = 0; i < RULES.length; i++) if (RULES[i].test(ctx.t)) { rule = RULES[i]; break; }
+    // same wording as a description already in the log (e.g. one typed by hand before): reuse it as written
+    var seen = log.shapes[shapeKey(text)], exact = seen && seen.sample ? seen.sample : null;
+    var rule = null; if (!exact) for (var i = 0; i < RULES.length; i++) if (RULES[i].test(ctx.t)) { rule = RULES[i]; break; }
     var blocks = ctx.blocks.length ? ctx.blocks : [null];
     if (!ctx.blocks.length) ctx.warnings.push('No block number found. Write it like "block 20"');
     var drafts = [];
@@ -463,7 +465,8 @@
       if (b != null && !B) ctx.warnings.push('Block ' + b + ' is not in the log');
       var c = Object.assign({}, ctx, { b: b == null ? '…' : b, B: B });
       var list = [];
-      if (rule) list = rule.build(c);
+      if (exact) list = [{ desc: String(text).trim(), item: exact.item, subItem: exact.subItem, unit: exact.unit, fromLog: true }];
+      else if (rule) list = rule.build(c);
       else {
         var m = learnedMatches(log, text, 1)[0];
         if (m) { list = [{ desc: adaptSampleToBlock(m.desc, blockNum(m.block), b), item: m.item, subItem: m.subItem, unit: m.unit, fromLog: true }]; }
@@ -760,7 +763,7 @@
       var B = log.blocks[d.block] || null;
       return {
         n: nums[i].n, ir: nums[i].log, formIr: formIrNo(log, nums[i].n, d.rev), rev: d.rev || 0, sub: 'L', unit: d.unit || 'Civil',
-        blockLabel: B ? B.label : (d.block != null ? 'Block no  ' + d.block : ''), loc: B ? B.loc : '',
+        blockLabel: B ? B.label : (d.block != null ? 'Block no  ' + d.block : (d.formLoc || '')), loc: B ? B.loc : (d.formLoc || ''),
         from: B && B.from != null ? stationStr(B.from) : '', to: B && B.to != null ? stationStr(B.to) : '',
         desc: d.desc, item: d.item, subItem: d.subItem, date: d.date, formItem: d.formItem || d.item,
         formLoc: d.formLoc || formLocation(B), attempt: (d.rev || 0) + 1, action: 'W', status: 'WAITING'

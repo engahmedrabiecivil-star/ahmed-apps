@@ -123,6 +123,8 @@ details .inner{display:flex;flex-direction:column;gap:12px;padding-bottom:16px}
         <div class="field" style="flex:1"><label for="date">Submission date</label><input id="date" type="date"></div>
         <button class="primary" id="go" style="align-self:flex-end">Prepare IR</button>
       </div>
+      <button class="ghost" id="manual" style="width:100%;margin-top:8px">✍ وصف جديد (أول مرة) — اكتب الـ Description بنفسك</button>
+      <datalist id="itemsList"></datalist><datalist id="subList"></datalist>
     </section>
 
     <div id="msgs" class="list" style="gap:8px"></div>
@@ -629,7 +631,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   function understand(log, text, today) {
     var ctx = parseRequest(log, text);
-    var rule = null; for (var i = 0; i < RULES.length; i++) if (RULES[i].test(ctx.t)) { rule = RULES[i]; break; }
+    // same wording as a description already in the log (e.g. one typed by hand before): reuse it as written
+    var seen = log.shapes[shapeKey(text)], exact = seen && seen.sample ? seen.sample : null;
+    var rule = null; if (!exact) for (var i = 0; i < RULES.length; i++) if (RULES[i].test(ctx.t)) { rule = RULES[i]; break; }
     var blocks = ctx.blocks.length ? ctx.blocks : [null];
     if (!ctx.blocks.length) ctx.warnings.push('No block number found. Write it like "block 20"');
     var drafts = [];
@@ -638,7 +642,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (b != null && !B) ctx.warnings.push('Block ' + b + ' is not in the log');
       var c = Object.assign({}, ctx, { b: b == null ? '…' : b, B: B });
       var list = [];
-      if (rule) list = rule.build(c);
+      if (exact) list = [{ desc: String(text).trim(), item: exact.item, subItem: exact.subItem, unit: exact.unit, fromLog: true }];
+      else if (rule) list = rule.build(c);
       else {
         var m = learnedMatches(log, text, 1)[0];
         if (m) { list = [{ desc: adaptSampleToBlock(m.desc, blockNum(m.block), b), item: m.item, subItem: m.subItem, unit: m.unit, fromLog: true }]; }
@@ -935,7 +940,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       var B = log.blocks[d.block] || null;
       return {
         n: nums[i].n, ir: nums[i].log, formIr: formIrNo(log, nums[i].n, d.rev), rev: d.rev || 0, sub: 'L', unit: d.unit || 'Civil',
-        blockLabel: B ? B.label : (d.block != null ? 'Block no  ' + d.block : ''), loc: B ? B.loc : '',
+        blockLabel: B ? B.label : (d.block != null ? 'Block no  ' + d.block : (d.formLoc || '')), loc: B ? B.loc : (d.formLoc || ''),
         from: B && B.from != null ? stationStr(B.from) : '', to: B && B.to != null ? stationStr(B.to) : '',
         desc: d.desc, item: d.item, subItem: d.subItem, date: d.date, formItem: d.formItem || d.item,
         formLoc: d.formLoc || formLocation(B), attempt: (d.rev || 0) + 1, action: 'W', status: 'WAITING'
@@ -1678,10 +1683,28 @@ function render(){
   $('sub').textContent = L.rows.length+' requests in log · '+Object.keys(L.blocks).length+' blocks';
   var ex=['حدادة حائط بحري فاصل 20','نجارة حائط قبلي فاصل 11 منسوب 3.207','حدادة لبشة رقة سفلية فاصل 21','صب لبشة فاصل 21','هونش فاصل 4 منسوب -2.43','خوازيق فاصل 22 P54 P61 P112'];
   $('examples').innerHTML = ex.map(function(x){return '<button class="chip" dir="rtl" data-ex="'+esc(x)+'">'+esc(x)+'</button>';}).join('');
+  fillLists();
   renderRecent(); renderDrafts();
   $('info').textContent = 'Log: '+S.logName+' · Form: '+(S.tplName||'saved form')+' · Fields: '+((S.tplFields||[]).join(', ')||'—');
 }
 
+function fillLists(){
+  var it = {}, sb = {};
+  S.log.rows.forEach(function(r){ var a = String(r.item||'').trim(), b = String(r.subItem||'').trim(); if (a) it[a] = 1; if (b) sb[b] = 1; });
+  var o = function(m){ return Object.keys(m).sort().map(function(v){ return '<option value="'+esc(v)+'">'; }).join(''); };
+  $('itemsList').innerHTML = o(it); $('subList').innerHTML = o(sb);
+}
+// a new description typed by hand, used exactly as written; once in the log the app learns it for next time
+function manualDraft(text){
+  var m = String(text||'').replace(/[٠-٩]/g, function(c){ return c.charCodeAt(0)-0x660; }).match(/(?:فاصل|الفاصل|لفاصل|بلوك|block)\s*(?:رقم|no\.?)?\s*(\d{1,2})/i);
+  var b = m && S.log.blocks[+m[1]] ? +m[1] : (S.drafts.length ? S.drafts[S.drafts.length-1].block : null);
+  var B = b != null ? S.log.blocks[b] : null;
+  return { desc: String(text||'').trim(), item:'', subItem:'', unit:'Civil', block:b, rev:0, formItem:'', formLoc: B ? E.formLocation(B) : '', date: isoToDate($('date').value), manual:true };
+}
+function addManual(text){
+  S.drafts.push(manualDraft(text)); renderDrafts();
+  var i = S.drafts.length-1, el = $('d-desc-'+i); if (el){ el.focus(); el.scrollIntoView({block:'center'}); }
+}
 function renderRecent(){
   var rows = S.log.rows.slice(-8).reverse();
   $('recent').innerHTML = rows.map(function(r){
@@ -1723,10 +1746,12 @@ function renderDrafts(){
         '<div class="field full"><label for="d-desc-'+i+'">Works to be inspected</label><textarea dir="auto" id="d-desc-'+i+'" data-k="desc">'+esc(d.desc)+'</textarea></div>'+
         '<div class="field"><label for="d-block-'+i+'">Block</label><select id="d-block-'+i+'" data-k="block">'+blockOptions(d.block)+'</select></div>'+
         '<div class="field"><label for="d-unit-'+i+'">Unit</label><select id="d-unit-'+i+'" data-k="unit">'+['Civil','Survey','Survey+Civil'].map(function(u){return '<option'+(u===d.unit?' selected':'')+'>'+u+'</option>';}).join('')+'</select></div>'+
-        '<div class="field"><label for="d-item-'+i+'">Item (log)</label><input dir="auto" id="d-item-'+i+'" data-k="item" value="'+esc(d.item)+'"></div>'+
-        '<div class="field"><label for="d-sub-'+i+'">Sub-Item</label><input dir="auto" id="d-sub-'+i+'" data-k="subItem" value="'+esc(d.subItem)+'"></div>'+
+        '<div class="field"><label for="d-item-'+i+'">Item (log)</label><input dir="auto" list="itemsList" id="d-item-'+i+'" data-k="item" value="'+esc(d.item)+'"></div>'+
+        '<div class="field"><label for="d-sub-'+i+'">Sub-Item</label><input dir="auto" list="subList" id="d-sub-'+i+'" data-k="subItem" value="'+esc(d.subItem)+'"></div>'+
         '<div class="field full"><label for="d-fi-'+i+'">Element type (on form)</label><input dir="auto" id="d-fi-'+i+'" data-k="formItem" value="'+esc(d.formItem)+'"></div>'+
-        '<div class="loc full" dir="auto">📍 '+(B?esc(E.formLocation(B)).replace(/(\d+\+\d+)/g,'<bdi dir="ltr">$1</bdi>'):'Choose the block')+'</div>'+
+        (d.manual
+          ? '<div class="field full"><label for="d-loc-'+i+'">Location (on form) — اختار الفاصل أو اكتب الموقع</label><input dir="auto" id="d-loc-'+i+'" data-k="formLoc" value="'+esc(d.formLoc||'')+'"></div>'
+          : '<div class="loc full" dir="auto">📍 '+(B?esc(E.formLocation(B)).replace(/(\d+\+\d+)/g,'<bdi dir="ltr">$1</bdi>'):'Choose the block')+'</div>')+
       '</div></article>';
   }).join('');
   $('bar').hidden = !S.drafts.length;
@@ -1763,11 +1788,12 @@ function understand(){
   var u = E.understand(S.log, text, isoToDate($('date').value));
   if (isB()) u.drafts.forEach(function(d){ applyDefaults(d, true); });
   $('msgs').innerHTML='';
-  if (!u.drafts.length) msg('warn','The type of work was not recognised. Write it the way it appears in the log, or pick a suggestion below.');
+  if (!u.drafts.length) { msgHtml('warn', 'نوع الشغل ده جديد على البرنامج. <button class="ghost" id="manualHere">اكتبه كـ وصف جديد</button> أو اختار من الاقتراحات تحت.'); }
   u.warnings.forEach(function(w){ msg('warn', w, true); });
   var chk = checkDuplicates(u.drafts, S.drafts);
   chk.notes.forEach(function(t){ msgHtml('err', t); });
-  S.drafts = S.drafts.concat(chk.ok);
+  S.drafts = S.drafts.concat(chk.ok); S.lastAuto = chk.ok;
+  if (u.drafts.length) msgHtml('', 'مش ده المقصود؟ <button class="ghost" id="manualHere">اكتبه كـ وصف جديد</button>');
   if (u.rule) u.alternatives = [];
   S.alts = u.alternatives;
   $('alts').innerHTML = (u.alternatives.length? '<span class="small" style="width:100%">Similar entries from the log:</span>':'') + u.alternatives.map(function(r,i){ return '<button class="chip" dir="auto" data-alt="'+i+'">'+esc(r.desc.replace(/\s+/g,' ').slice(0,70))+'</button>'; }).join('');
@@ -1777,8 +1803,8 @@ function understand(){
 
 async function save(){
   if (!S.drafts.length) return;
-  var bad = S.drafts.filter(function(d){ return isB() ? (!d.tab || !String(d.desc||'').trim()) : (d.block==null || d.block==='' || /…/.test(d.desc)); });
-  if (bad.length){ msg('err','One IR is incomplete (missing block, or a value shown as …). Complete it first.'); return; }
+  var bad = S.drafts.filter(function(d){ return isB() ? (!d.tab || !String(d.desc||'').trim()) : (!String(d.desc||'').trim() || /…/.test(d.desc) || (d.manual ? (!String(d.item||'').trim() || ((d.block==null || d.block==='') && !String(d.formLoc||'').trim())) : (d.block==null || d.block===''))); });
+  if (bad.length){ msg('err','One IR is incomplete (missing description, Item, block / location, or a value shown as …). Complete it first.'); return; }
   var again = checkDuplicates(S.drafts, []);
   if (again.notes.length){ $('msgs').innerHTML=''; again.notes.forEach(function(t){ msgHtml('err', t); }); msg('warn','Nothing was saved. Remove the repeated IRs above, then try again.', true); return; }
   $('save').disabled = true;
@@ -1859,6 +1885,8 @@ document.addEventListener('click', function(ev){
     S.drafts.push(nd); renderDrafts(); return; }
   if (t.dataset.reprint){ var p=t.dataset.reprint.split('|'); reprint(p[0],p[1]); return; }
   if (t.id==='go') understand();
+  if (t.id==='manual'){ if (isB()) { S.drafts.push(applyDefaults({desc:$('req').value.trim(), tab:S.log.tabs[0]&&S.log.tabs[0].name, unit:'', rev:0, date:isoToDate($('date').value)}, true)); renderDrafts(); } else addManual($('req').value); return; }
+  if (t.id==='manualHere'){ $('msgs').innerHTML=''; $('alts').innerHTML=''; S.drafts = S.drafts.filter(function(d){ return (S.lastAuto||[]).indexOf(d) < 0; }); S.lastAuto = []; addManual($('req').value); return; }
   if (t.id==='save') save();
   if (t.id==='clear'){ S.drafts=[]; $('alts').innerHTML=''; $('msgs').innerHTML=''; renderDrafts(); }
   if (t.id==='reopen' && S.lastFiles) deliver(S.lastFiles.fname, S.lastFiles.form, DOCX, true);
@@ -1887,7 +1915,10 @@ document.addEventListener('input', function(ev){
     }
     return;
   }
+  var prevItem = d.item;
   d[k] = k==='block' ? (el.value===''?null:+el.value) : el.value;
+  if (k==='item' && (!d.formItem || d.formItem===prevItem)) { d.formItem = d.item; var fi = card.querySelector('[data-k=formItem]'); if (fi) fi.value = d.formItem; }
+  if (k==='block' && d.manual) { var BB = S.log.blocks[d.block]; d.formLoc = BB ? E.formLocation(BB) : ''; }
   if (k==='block') renderDrafts();
 });
 document.addEventListener('change', function(ev){ if(ev.target.dataset && ev.target.dataset.k==='block') return; });
