@@ -1748,7 +1748,6 @@ function renderDrafts(){
         '<div class="field"><label for="d-unit-'+i+'">Unit</label><select id="d-unit-'+i+'" data-k="unit">'+['Civil','Survey','Survey+Civil'].map(function(u){return '<option'+(u===d.unit?' selected':'')+'>'+u+'</option>';}).join('')+'</select></div>'+
         '<div class="field"><label for="d-item-'+i+'">Item (log)</label><input dir="auto" list="itemsList" id="d-item-'+i+'" data-k="item" value="'+esc(d.item)+'"></div>'+
         '<div class="field"><label for="d-sub-'+i+'">Sub-Item</label><input dir="auto" list="subList" id="d-sub-'+i+'" data-k="subItem" value="'+esc(d.subItem)+'"></div>'+
-        '<div class="field full"><label for="d-fi-'+i+'">Element type (on form)</label><input dir="auto" id="d-fi-'+i+'" data-k="formItem" value="'+esc(d.formItem)+'"></div>'+
         (d.manual
           ? '<div class="field full"><label for="d-loc-'+i+'">Location (on form) — اختار الفاصل أو اكتب الموقع</label><input dir="auto" id="d-loc-'+i+'" data-k="formLoc" value="'+esc(d.formLoc||'')+'"></div>'
           : '<div class="loc full" dir="auto">📍 '+(B?esc(E.formLocation(B)).replace(/(\d+\+\d+)/g,'<bdi dir="ltr">$1</bdi>'):'Choose the block')+'</div>')+
@@ -1810,7 +1809,7 @@ async function save(){
   $('save').disabled = true;
   try{
     var date = isoToDate($('date').value);
-    S.drafts.forEach(function(d){ d.date = date; });
+    S.drafts.forEach(function(d){ d.date = date; if (!isB()) d.formItem = d.item; }); // "نوع العنصر" on the form = Item in the log
     var recs = E.finalize(S.log, S.drafts);
     if (isB()) recs.forEach(function(r){ r.formIr = B.refOf(S.tplMeta, r.serial, 0); });
     var prev = S.logBytes;
