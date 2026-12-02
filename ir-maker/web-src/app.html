@@ -106,7 +106,7 @@ details .inner{display:flex;flex-direction:column;gap:12px;padding-bottom:16px}
     <strong>Set up your project</strong>
     <div class="small">Upload the project IR log and the project IR form once. Both stay on this phone.</div>
     <div class="step"><div><b>1 · IR Log</b><span class="small" id="stLog">Excel file (.xlsx)</span></div><label class="file-btn ghost"><span>Choose</span><input id="logFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
-    <div class="step"><div><b>2 · IR Form</b><span class="small" id="stTpl">Word (.docx): a previous IR from this project, or a blank mail-merge form</span></div><label class="file-btn ghost"><span>Choose</span><input id="tplFile0" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div>
+    <div class="step"><div><b>2 · IR Form</b><span class="small" id="stTpl">Built-in form ready. To use another: a previous IR from this project, or a blank mail-merge form (.docx)</span></div><label class="file-btn ghost"><span>Choose</span><input id="tplFile0" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div>
     <div id="setupMsg" style="width:100%"></div>
     <button class="primary" id="start" disabled>Start</button>
   </div>
@@ -210,6 +210,11 @@ async function useLog(bytes, name, persist){
 }
 async function init(){
   $('date').value = todayISO();
+  // the IR form that ships inside the app: used on first run, and once after every new built-in form version
+  if ((await get('builtinTplVer')) !== BUILTIN_TPL_VER) {
+    var bb = Uint8Array.from(atob(BUILTIN_TPL), function(c){ return c.charCodeAt(0); });
+    await put('tpl', bb); await put('tplName', BUILTIN_TPL_NAME); await put('builtinTplVer', BUILTIN_TPL_VER);
+  }
   var t = await get('tpl'); S.tpl = t || null; S.tplName = await get('tplName'); if (t) { try { S.tplFields = await E.inspectTemplate(t); S.tplMeta = await B.readTemplateMeta(t); } catch(e){} }
   var saved = await get('log');
   if (saved && saved.bytes) { try { await useLog(saved.bytes, saved.name, false); } catch(e){ setupMsg('err','The saved log could not be read. Please upload it again.'); } }
@@ -500,6 +505,7 @@ document.addEventListener('input', function(ev){
 document.addEventListener('change', function(ev){ if(ev.target.dataset && ev.target.dataset.k==='block') return; });
 $('req').addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); understand(); } });
 
+var BUILTIN_TPL='/*__TPL__*/', BUILTIN_TPL_NAME='HAC-HYDRO-IR-US form (built-in)', BUILTIN_TPL_VER='2026-12-02';
 function readFile(input, cb){ var f=input.files&&input.files[0]; if(!f) return; var r=new FileReader(); r.onload=function(){ cb(new Uint8Array(r.result), f.name); input.value=''; }; r.readAsArrayBuffer(f); }
 $('logFile').addEventListener('change', function(){ readFile(this, function(b,n){ useLog(b,n,true).then(function(){ setupMsg(''); }).catch(function(e){ setupMsg('err','This file is not a readable IR log: '+e.message); render(); }); }); });
 $('tplFile0').addEventListener('change', function(){ readFile(this, function(b,n){ useTemplate(b,n).then(function(note){ setupMsg(note?note.kind:'', note?note.text:''); render(); }).catch(function(e){ setupMsg('err', e.message); }); }); });
