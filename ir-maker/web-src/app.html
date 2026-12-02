@@ -120,8 +120,6 @@ details .inner{display:flex;flex-direction:column;gap:12px;padding-bottom:16px}
         <div class="field" style="flex:1"><label for="date">Submission date</label><input id="date" type="date"></div>
         <button class="primary" id="go" style="align-self:flex-end">Prepare IR</button>
       </div>
-      <button class="ghost" id="manual" style="width:100%;margin-top:8px">✍ وصف جديد (أول مرة) — اكتب الـ Description بنفسك</button>
-      <datalist id="itemsList"></datalist><datalist id="subList"></datalist><datalist id="blocksList"></datalist><datalist id="unitsList"></datalist>
     </section>
 
     <div id="msgs" class="list" style="gap:8px"></div>
@@ -292,36 +290,10 @@ function render(){
   $('sub').textContent = L.rows.length+' requests in log · '+Object.keys(L.blocks).length+' blocks';
   var ex=['حدادة حائط بحري فاصل 20','نجارة حائط قبلي فاصل 11 منسوب 3.207','حدادة لبشة رقة سفلية فاصل 21','صب لبشة فاصل 21','هونش فاصل 4 منسوب -2.43','خوازيق فاصل 22 P54 P61 P112'];
   $('examples').innerHTML = ex.map(function(x){return '<button class="chip" dir="rtl" data-ex="'+esc(x)+'">'+esc(x)+'</button>';}).join('');
-  fillLists();
   renderRecent(); renderDrafts();
   $('info').textContent = 'Log: '+S.logName+' · Form: '+(S.tplName||'saved form')+' · Fields: '+((S.tplFields||[]).join(', ')||'—');
 }
 
-function fillLists(){
-  var it = {}, sb = {}, un = {Civil:1, Survey:1, 'Survey+Civil':1};
-  S.log.rows.forEach(function(r){ var a = String(r.item||'').trim(), b = String(r.subItem||'').trim(), u = String(r.unit||'').trim(); if (a) it[a] = 1; if (b) sb[b] = 1; if (u) un[u] = 1; });
-  var o = function(m){ return Object.keys(m).sort().map(function(v){ return '<option value="'+esc(v)+'">'; }).join(''); };
-  $('itemsList').innerHTML = o(it); $('subList').innerHTML = o(sb); $('unitsList').innerHTML = o(un);
-  $('blocksList').innerHTML = Object.keys(S.log.blocks).map(Number).sort(function(a,b){return a-b;}).map(function(n){ return '<option value="'+n+'">'; }).join('');
-}
-// a new description typed by hand, used exactly as written; once in the log the app learns it for next time
-function manualDraft(text){
-  var m = String(text||'').replace(/[٠-٩]/g, function(c){ return c.charCodeAt(0)-0x660; }).match(/(?:فاصل|الفاصل|لفاصل|بلوك|block)\s*(?:رقم|no\.?)?\s*(\d{1,2})/i);
-  var b = m && S.log.blocks[+m[1]] ? +m[1] : (S.drafts.length ? S.drafts[S.drafts.length-1].block : null);
-  var B = b != null ? S.log.blocks[b] : null;
-  return { desc: String(text||'').trim(), item:'', subItem:'', unit:'Civil', block:b, blockText: b != null ? String(b) : '', rev:0, formItem:'', formLoc: B ? E.formLocation(B) : '', date: isoToDate($('date').value), manual:true };
-}
-// typed block: a block number from the log, or anything new (then the location is typed too)
-function setBlockText(d, v){
-  d.blockText = v; var m = String(v||'').replace(/[٠-٩]/g, function(c){ return c.charCodeAt(0)-0x660; }).match(/^\s*(?:block\s*(?:no\.?)?|فاصل(?:\s*رقم)?)?\s*(\d{1,3})\s*$/i);
-  var wasAuto = d.block != null;
-  d.block = m && S.log.blocks[+m[1]] ? +m[1] : null;
-  if (d.block != null) d.formLoc = E.formLocation(S.log.blocks[d.block]); else if (wasAuto) d.formLoc = '';
-}
-function addManual(text){
-  S.drafts.push(manualDraft(text)); renderDrafts();
-  var i = S.drafts.length-1, el = $('d-desc-'+i); if (el){ el.focus(); el.scrollIntoView({block:'center'}); }
-}
 function renderRecent(){
   var rows = S.log.rows.slice(-8).reverse();
   $('recent').innerHTML = rows.map(function(r){
@@ -361,17 +333,12 @@ function renderDrafts(){
       '<div class="ir-head"><span class="ir-no">'+esc(E.formIrNo(S.log,nums[i].n,0))+'</span><button class="danger" data-del="'+i+'" aria-label="Remove">Remove ✕</button></div>'+
       '<div class="ir-body">'+
         '<div class="field full"><label for="d-desc-'+i+'">Works to be inspected</label><textarea dir="auto" id="d-desc-'+i+'" data-k="desc">'+esc(d.desc)+'</textarea></div>'+
-        (d.manual
-          ? '<div class="field"><label for="d-block-'+i+'">Block</label><input dir="auto" list="blocksList" id="d-block-'+i+'" data-k="blockText" placeholder="25 أو اكتب جديد" value="'+esc(d.blockText||'')+'"></div>'+
-            '<div class="field"><label for="d-unit-'+i+'">Unit</label><input dir="auto" list="unitsList" id="d-unit-'+i+'" data-k="unit" value="'+esc(d.unit||'')+'"></div>'
-          : '<div class="field"><label for="d-block-'+i+'">Block</label><select id="d-block-'+i+'" data-k="block">'+blockOptions(d.block)+'</select></div>'+
-            '<div class="field"><label for="d-unit-'+i+'">Unit</label><select id="d-unit-'+i+'" data-k="unit">'+['Civil','Survey','Survey+Civil'].concat(['Civil','Survey','Survey+Civil'].indexOf(d.unit)<0 && d.unit ? [d.unit] : []).map(function(u){return '<option'+(u===d.unit?' selected':'')+'>'+esc(u)+'</option>';}).join('')+'</select></div>')+
-        '<div class="field"><label for="d-item-'+i+'">Item</label><input dir="auto" list="itemsList" id="d-item-'+i+'" data-k="item" value="'+esc(d.item)+'"></div>'+
-        '<div class="field"><label for="d-sub-'+i+'">Sub-Item</label><input dir="auto" list="subList" id="d-sub-'+i+'" data-k="subItem" value="'+esc(d.subItem)+'"></div>'+
-        (d.manual
-          ? '<div class="loc full" dir="auto" id="d-locshow-'+i+'"'+(B?'':' hidden')+'>📍 '+(B?esc(E.formLocation(B)).replace(/(\d+\+\d+)/g,'<bdi dir="ltr">$1</bdi>'):'')+'</div>'+
-            '<div class="field full" id="d-locin-'+i+'"'+(B?' hidden':'')+'><label for="d-loc-'+i+'">Location — اكتب الموقع (Block جديد أو شغل مش لفاصل)</label><input dir="auto" id="d-loc-'+i+'" data-k="formLoc" value="'+esc(B?'':(d.formLoc||''))+'"></div>'
-          : '<div class="loc full" dir="auto">📍 '+(B?esc(E.formLocation(B)).replace(/(\d+\+\d+)/g,'<bdi dir="ltr">$1</bdi>'):'Choose the block')+'</div>')+
+        '<div class="field"><label for="d-block-'+i+'">Block</label><select id="d-block-'+i+'" data-k="block">'+blockOptions(d.block)+'</select></div>'+
+        '<div class="field"><label for="d-unit-'+i+'">Unit</label><select id="d-unit-'+i+'" data-k="unit">'+['Civil','Survey','Survey+Civil'].map(function(u){return '<option'+(u===d.unit?' selected':'')+'>'+u+'</option>';}).join('')+'</select></div>'+
+        '<div class="field"><label for="d-item-'+i+'">Item (log)</label><input dir="auto" id="d-item-'+i+'" data-k="item" value="'+esc(d.item)+'"></div>'+
+        '<div class="field"><label for="d-sub-'+i+'">Sub-Item</label><input dir="auto" id="d-sub-'+i+'" data-k="subItem" value="'+esc(d.subItem)+'"></div>'+
+        '<div class="field full"><label for="d-fi-'+i+'">Element type (on form)</label><input dir="auto" id="d-fi-'+i+'" data-k="formItem" value="'+esc(d.formItem)+'"></div>'+
+        '<div class="loc full" dir="auto">📍 '+(B?esc(E.formLocation(B)).replace(/(\d+\+\d+)/g,'<bdi dir="ltr">$1</bdi>'):'Choose the block')+'</div>'+
       '</div></article>';
   }).join('');
   $('bar').hidden = !S.drafts.length;
@@ -408,18 +375,11 @@ function understand(){
   var u = E.understand(S.log, text, isoToDate($('date').value));
   if (isB()) u.drafts.forEach(function(d){ applyDefaults(d, true); });
   $('msgs').innerHTML='';
-  if (!u.drafts.length) { msgHtml('warn', 'نوع الشغل ده جديد على البرنامج. <button class="ghost" id="manualHere">اكتبه كـ وصف جديد</button> أو اختار من الاقتراحات تحت.'); }
+  if (!u.drafts.length) msg('warn','The type of work was not recognised. Write it the way it appears in the log, or pick a suggestion below.');
   u.warnings.forEach(function(w){ msg('warn', w, true); });
-  // wording the app does not know (no rule, not in the log): it is a new description — use it exactly as typed
-  if (u.drafts.length && u.drafts.every(function(d){ return d.guess; })) {
-    S.alts = u.alternatives;
-    $('alts').innerHTML = (u.alternatives.length ? '<span class="small" style="width:100%">أو اختار من الموجود في الـ Log:</span>' : '') + u.alternatives.map(function(r,i){ return '<button class="chip" dir="auto" data-alt="'+i+'">'+esc(r.desc.replace(/\s+/g,' ').slice(0,70))+'</button>'; }).join('');
-    addManual(text); msg('good','IR جديد بصيغة جديدة — كمّل الـ Item والـ Sub-Item واضغط Add.', true); return;
-  }
   var chk = checkDuplicates(u.drafts, S.drafts);
   chk.notes.forEach(function(t){ msgHtml('err', t); });
-  S.drafts = S.drafts.concat(chk.ok); S.lastAuto = chk.ok;
-  if (u.drafts.length) msgHtml('', 'مش ده المقصود؟ <button class="ghost" id="manualHere">اكتبه كـ وصف جديد</button>');
+  S.drafts = S.drafts.concat(chk.ok);
   if (u.rule) u.alternatives = [];
   S.alts = u.alternatives;
   $('alts').innerHTML = (u.alternatives.length? '<span class="small" style="width:100%">Similar entries from the log:</span>':'') + u.alternatives.map(function(r,i){ return '<button class="chip" dir="auto" data-alt="'+i+'">'+esc(r.desc.replace(/\s+/g,' ').slice(0,70))+'</button>'; }).join('');
@@ -429,14 +389,14 @@ function understand(){
 
 async function save(){
   if (!S.drafts.length) return;
-  var bad = S.drafts.filter(function(d){ return isB() ? (!d.tab || !String(d.desc||'').trim()) : (!String(d.desc||'').trim() || /…/.test(d.desc) || (d.manual ? (!String(d.item||'').trim() || !String(d.unit||'').trim() || ((d.block==null || d.block==='') && !String(d.formLoc||'').trim())) : (d.block==null || d.block===''))); });
-  if (bad.length){ msg('err','One IR is incomplete (missing description, Item, block / location, or a value shown as …). Complete it first.'); return; }
+  var bad = S.drafts.filter(function(d){ return isB() ? (!d.tab || !String(d.desc||'').trim()) : (d.block==null || d.block==='' || /…/.test(d.desc)); });
+  if (bad.length){ msg('err','One IR is incomplete (missing block, or a value shown as …). Complete it first.'); return; }
   var again = checkDuplicates(S.drafts, []);
   if (again.notes.length){ $('msgs').innerHTML=''; again.notes.forEach(function(t){ msgHtml('err', t); }); msg('warn','Nothing was saved. Remove the repeated IRs above, then try again.', true); return; }
   $('save').disabled = true;
   try{
     var date = isoToDate($('date').value);
-    S.drafts.forEach(function(d){ d.date = date; if (!isB()) d.formItem = d.item; }); // "نوع العنصر" on the form = Item in the log
+    S.drafts.forEach(function(d){ d.date = date; });
     var recs = E.finalize(S.log, S.drafts);
     if (isB()) recs.forEach(function(r){ r.formIr = B.refOf(S.tplMeta, r.serial, 0); });
     var prev = S.logBytes;
@@ -511,8 +471,6 @@ document.addEventListener('click', function(ev){
     S.drafts.push(nd); renderDrafts(); return; }
   if (t.dataset.reprint){ var p=t.dataset.reprint.split('|'); reprint(p[0],p[1]); return; }
   if (t.id==='go') understand();
-  if (t.id==='manual'){ if (isB()) { S.drafts.push(applyDefaults({desc:$('req').value.trim(), tab:S.log.tabs[0]&&S.log.tabs[0].name, unit:'', rev:0, date:isoToDate($('date').value)}, true)); renderDrafts(); } else addManual($('req').value); return; }
-  if (t.id==='manualHere'){ $('msgs').innerHTML=''; $('alts').innerHTML=''; S.drafts = S.drafts.filter(function(d){ return (S.lastAuto||[]).indexOf(d) < 0; }); S.lastAuto = []; addManual($('req').value); return; }
   if (t.id==='save') save();
   if (t.id==='clear'){ S.drafts=[]; $('alts').innerHTML=''; $('msgs').innerHTML=''; renderDrafts(); }
   if (t.id==='reopen' && S.lastFiles) deliver(S.lastFiles.fname, S.lastFiles.form, DOCX, true);
@@ -541,17 +499,7 @@ document.addEventListener('input', function(ev){
     }
     return;
   }
-  if (k==='blockText') {
-    setBlockText(d, el.value);
-    var BB2 = d.block != null ? S.log.blocks[d.block] : null, sh = $('d-locshow-'+card.dataset.i), li = $('d-locin-'+card.dataset.i);
-    if (sh) { sh.hidden = !BB2; sh.innerHTML = BB2 ? '📍 '+esc(E.formLocation(BB2)).replace(/(\d+\+\d+)/g,'<bdi dir="ltr">$1</bdi>') : ''; }
-    if (li) { li.hidden = !!BB2; var inp = li.querySelector('input'); if (inp && !BB2) inp.value = d.formLoc || ''; }
-    return;
-  }
-  var prevItem = d.item;
   d[k] = k==='block' ? (el.value===''?null:+el.value) : el.value;
-  if (k==='item' && (!d.formItem || d.formItem===prevItem)) { d.formItem = d.item; var fi = card.querySelector('[data-k=formItem]'); if (fi) fi.value = d.formItem; }
-  if (k==='block' && d.manual) { var BB = S.log.blocks[d.block]; d.formLoc = BB ? E.formLocation(BB) : ''; }
   if (k==='block') renderDrafts();
 });
 document.addEventListener('change', function(ev){ if(ev.target.dataset && ev.target.dataset.k==='block') return; });

@@ -454,9 +454,7 @@
 
   function understand(log, text, today) {
     var ctx = parseRequest(log, text);
-    // same wording as a description already in the log (e.g. one typed by hand before): reuse it as written
-    var seen = log.shapes[shapeKey(text)], exact = seen && seen.sample ? seen.sample : null;
-    var rule = null; if (!exact) for (var i = 0; i < RULES.length; i++) if (RULES[i].test(ctx.t)) { rule = RULES[i]; break; }
+    var rule = null; for (var i = 0; i < RULES.length; i++) if (RULES[i].test(ctx.t)) { rule = RULES[i]; break; }
     var blocks = ctx.blocks.length ? ctx.blocks : [null];
     if (!ctx.blocks.length) ctx.warnings.push('No block number found. Write it like "block 20"');
     var drafts = [];
@@ -465,17 +463,16 @@
       if (b != null && !B) ctx.warnings.push('Block ' + b + ' is not in the log');
       var c = Object.assign({}, ctx, { b: b == null ? '…' : b, B: B });
       var list = [];
-      if (exact) list = [{ desc: String(text).trim(), item: exact.item, subItem: exact.subItem, unit: exact.unit, fromLog: true }];
-      else if (rule) list = rule.build(c);
+      if (rule) list = rule.build(c);
       else {
         var m = learnedMatches(log, text, 1)[0];
-        if (m) { list = [{ desc: adaptSampleToBlock(m.desc, blockNum(m.block), b), item: m.item, subItem: m.subItem, unit: m.unit, fromLog: true, guess: true }]; }
+        if (m) { list = [{ desc: adaptSampleToBlock(m.desc, blockNum(m.block), b), item: m.item, subItem: m.subItem, unit: m.unit, fromLog: true }]; }
       }
       list.forEach(function (d) {
         learnMeta(log, d);
         drafts.push({
           desc: d.desc, item: d.item || '', subItem: d.subItem || '', unit: d.unit || 'Civil', block: b, rev: 0,
-          formItem: d.item || '', date: today || new Date(), fromLog: !!d.fromLog, guess: !!d.guess
+          formItem: d.item || '', date: today || new Date(), fromLog: !!d.fromLog
         });
       });
     });
@@ -560,22 +557,6 @@
   }
 
   // ---------- filling the Word form ----------
-  // one line of a field value as Word runs: Arabic text in right-to-left runs, English words and stations (140+9) in left-to-right runs,
-  // so mixed lines like "تركيب Backing Rod + Sealant في الفاصل" keep their order in Word
-  function lineRuns(line, rPr) {
-    var hasRtl = /<w:rtl\b/.test(rPr || '');
-    var base = rPr ? rPr.replace(/<w:rtl\s*\/>|<w:rtl\s+w:val="[^"]*"\s*\/>/g, '') : '<w:rPr></w:rPr>';
-    // w:rtl must sit before w:cs / w:em / w:lang / w:eastAsianLayout in a run's properties
-    var put = function (tag) { var m = base.match(/<w:(?:cs|em|lang|eastAsianLayout|specVanish|oMath)\b/); return m ? base.slice(0, m.index) + tag + base.slice(m.index) : base.replace('</w:rPr>', tag + '</w:rPr>'); };
-    var rtlPr = put('<w:rtl/>'), ltrPr = put('<w:rtl w:val="0"/>');
-    if (!/[\u0600-\u06FF]/.test(line)) return '<w:r>' + (hasRtl ? rtlPr : (rPr || '')) + '<w:t xml:space="preserve">' + xmlEsc(line) + '</w:t></w:r>';
-    var out = '';
-    line.split(/(\d\+\d{3}|\d{3}\+\d|[A-Za-z][A-Za-z0-9]*(?:[ +\-.\/&]+[A-Za-z0-9]+)*)/).forEach(function (seg, si) {
-      if (!seg) return;
-      out += '<w:r>' + (si % 2 ? ltrPr : rtlPr) + '<w:t xml:space="preserve">' + xmlEsc(seg) + '</w:t></w:r>';
-    });
-    return out;
-  }
   function fillFieldsXml(xml, values) {
     Object.keys(values).forEach(function (name) {
       var re = new RegExp('<w:r\\b[^>]*>(?:(?!<\\/w:r>)[\\s\\S])*?<w:fldChar w:fldCharType="begin"\\s*\\/><\\/w:r>(?:(?!fldCharType="end")[\\s\\S])*?MERGEFIELD\\s+' + name + '\\b(?:(?!fldCharType="end")[\\s\\S])*?<w:fldChar w:fldCharType="end"\\s*\\/><\\/w:r>', 'g');
@@ -586,7 +567,11 @@
         var out = '';
         String(values[name] == null ? '' : values[name]).split(/\r?\n/).forEach(function (line, li) {
           if (li) out += '<w:r>' + rPr + '<w:br/></w:r>';
-          out += lineRuns(line, rPr);
+          // stations go in their own left-to-right run so Word shows them exactly as written (140+9)
+          line.split(/(\d\+\d{3}|\d{3}\+\d)/).forEach(function (seg, si) {
+            if (!seg) return;
+            out += '<w:r>' + (si % 2 ? ltrPr : rPr) + '<w:t xml:space="preserve">' + xmlEsc(seg) + '</w:t></w:r>';
+          });
         });
         return out || '<w:r>' + rPr + '<w:t></w:t></w:r>';
       });
@@ -599,7 +584,7 @@
       var out = '';
       String(values[name] == null ? '' : values[name]).split(/\r?\n/).forEach(function (line, li) {
         if (li) out += '<w:r>' + rPr + '<w:br/></w:r>';
-        out += lineRuns(line, rPr);
+        line.split(/(\d\+\d{3}|\d{3}\+\d)/).forEach(function (seg, si) { if (seg) out += '<w:r>' + (si % 2 ? ltrPr : rPr) + '<w:t xml:space="preserve">' + xmlEsc(seg) + '</w:t></w:r>'; });
       });
       return out || '<w:r>' + rPr + '<w:t></w:t></w:r>';
     });
@@ -769,15 +754,13 @@
   }
 
   // build full IR records from drafts (assigns serials)
-  function unquote(v) { return v == null ? v : String(v).replace(/^\s*"([\s\S]*)"\s*$/, '$1').replace(/""/g, '"').replace(/\r/g, '').trim(); }
   function finalize(log, drafts) {
     var nums = nextIrNumbers(log, drafts.length);
     return drafts.map(function (d, i) {
-      d = Object.assign({}, d, { desc: unquote(d.desc), item: unquote(d.item), subItem: unquote(d.subItem), unit: unquote(d.unit), formLoc: unquote(d.formLoc), blockText: unquote(d.blockText) });
       var B = log.blocks[d.block] || null;
       return {
         n: nums[i].n, ir: nums[i].log, formIr: formIrNo(log, nums[i].n, d.rev), rev: d.rev || 0, sub: 'L', unit: d.unit || 'Civil',
-        blockLabel: B ? B.label : (d.blockText ? (/^\s*\d{1,3}\s*$/.test(d.blockText) ? 'Block no  ' + d.blockText.trim() : d.blockText) : (d.block != null ? 'Block no  ' + d.block : (d.formLoc || ''))), loc: B ? B.loc : (d.formLoc || ''),
+        blockLabel: B ? B.label : (d.block != null ? 'Block no  ' + d.block : ''), loc: B ? B.loc : '',
         from: B && B.from != null ? stationStr(B.from) : '', to: B && B.to != null ? stationStr(B.to) : '',
         desc: d.desc, item: d.item, subItem: d.subItem, date: d.date, formItem: d.formItem || d.item,
         formLoc: d.formLoc || formLocation(B), attempt: (d.rev || 0) + 1, action: 'W', status: 'WAITING'
@@ -817,7 +800,7 @@
   }
   function recordFromRow(log, r) {
     var n = irNum(r.ir), B = log.blocks[blockNum(r.block)];
-    return { n: n, ir: r.ir, rev: r.rev, formIr: formIrNo(log, n, r.rev), desc: unquote(r.desc), formItem: unquote(r.item), item: r.item, subItem: r.subItem, unit: r.unit, blockLabel: r.block, from: r.from, to: r.to, date: r.date || new Date(), formLoc: B ? formLocation(B) : unquote(String(r.loc || '')), attempt: (+r.rev || 0) + 1 };
+    return { n: n, ir: r.ir, rev: r.rev, formIr: formIrNo(log, n, r.rev), desc: r.desc, formItem: r.item, item: r.item, subItem: r.subItem, unit: r.unit, blockLabel: r.block, from: r.from, to: r.to, date: r.date || new Date(), formLoc: B ? formLocation(B) : String(r.loc || '').replace(/\s+/g, ' '), attempt: (+r.rev || 0) + 1 };
   }
 
   var api = {
