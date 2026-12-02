@@ -469,13 +469,13 @@
       else if (rule) list = rule.build(c);
       else {
         var m = learnedMatches(log, text, 1)[0];
-        if (m) { list = [{ desc: adaptSampleToBlock(m.desc, blockNum(m.block), b), item: m.item, subItem: m.subItem, unit: m.unit, fromLog: true }]; }
+        if (m) { list = [{ desc: adaptSampleToBlock(m.desc, blockNum(m.block), b), item: m.item, subItem: m.subItem, unit: m.unit, fromLog: true, guess: true }]; }
       }
       list.forEach(function (d) {
         learnMeta(log, d);
         drafts.push({
           desc: d.desc, item: d.item || '', subItem: d.subItem || '', unit: d.unit || 'Civil', block: b, rev: 0,
-          formItem: d.item || '', date: today || new Date(), fromLog: !!d.fromLog
+          formItem: d.item || '', date: today || new Date(), fromLog: !!d.fromLog, guess: !!d.guess
         });
       });
     });

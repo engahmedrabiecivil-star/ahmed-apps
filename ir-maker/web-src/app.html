@@ -398,6 +398,12 @@ function understand(){
   $('msgs').innerHTML='';
   if (!u.drafts.length) { msgHtml('warn', 'نوع الشغل ده جديد على البرنامج. <button class="ghost" id="manualHere">اكتبه كـ وصف جديد</button> أو اختار من الاقتراحات تحت.'); }
   u.warnings.forEach(function(w){ msg('warn', w, true); });
+  // wording the app does not know (no rule, not in the log): it is a new description — use it exactly as typed
+  if (u.drafts.length && u.drafts.every(function(d){ return d.guess; })) {
+    S.alts = u.alternatives;
+    $('alts').innerHTML = (u.alternatives.length ? '<span class="small" style="width:100%">أو اختار من الموجود في الـ Log:</span>' : '') + u.alternatives.map(function(r,i){ return '<button class="chip" dir="auto" data-alt="'+i+'">'+esc(r.desc.replace(/\s+/g,' ').slice(0,70))+'</button>'; }).join('');
+    addManual(text); msg('good','IR جديد بصيغة جديدة — كمّل الـ Item والـ Sub-Item واضغط Add.', true); return;
+  }
   var chk = checkDuplicates(u.drafts, S.drafts);
   chk.notes.forEach(function(t){ msgHtml('err', t); });
   S.drafts = S.drafts.concat(chk.ok); S.lastAuto = chk.ok;

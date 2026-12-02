@@ -646,13 +646,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       else if (rule) list = rule.build(c);
       else {
         var m = learnedMatches(log, text, 1)[0];
-        if (m) { list = [{ desc: adaptSampleToBlock(m.desc, blockNum(m.block), b), item: m.item, subItem: m.subItem, unit: m.unit, fromLog: true }]; }
+        if (m) { list = [{ desc: adaptSampleToBlock(m.desc, blockNum(m.block), b), item: m.item, subItem: m.subItem, unit: m.unit, fromLog: true, guess: true }]; }
       }
       list.forEach(function (d) {
         learnMeta(log, d);
         drafts.push({
           desc: d.desc, item: d.item || '', subItem: d.subItem || '', unit: d.unit || 'Civil', block: b, rev: 0,
-          formItem: d.item || '', date: today || new Date(), fromLog: !!d.fromLog
+          formItem: d.item || '', date: today || new Date(), fromLog: !!d.fromLog, guess: !!d.guess
         });
       });
     });
@@ -1789,6 +1789,12 @@ function understand(){
   $('msgs').innerHTML='';
   if (!u.drafts.length) { msgHtml('warn', 'نوع الشغل ده جديد على البرنامج. <button class="ghost" id="manualHere">اكتبه كـ وصف جديد</button> أو اختار من الاقتراحات تحت.'); }
   u.warnings.forEach(function(w){ msg('warn', w, true); });
+  // wording the app does not know (no rule, not in the log): it is a new description — use it exactly as typed
+  if (u.drafts.length && u.drafts.every(function(d){ return d.guess; })) {
+    S.alts = u.alternatives;
+    $('alts').innerHTML = (u.alternatives.length ? '<span class="small" style="width:100%">أو اختار من الموجود في الـ Log:</span>' : '') + u.alternatives.map(function(r,i){ return '<button class="chip" dir="auto" data-alt="'+i+'">'+esc(r.desc.replace(/\s+/g,' ').slice(0,70))+'</button>'; }).join('');
+    addManual(text); msg('good','IR جديد بصيغة جديدة — كمّل الـ Item والـ Sub-Item واضغط Add.', true); return;
+  }
   var chk = checkDuplicates(u.drafts, S.drafts);
   chk.notes.forEach(function(t){ msgHtml('err', t); });
   S.drafts = S.drafts.concat(chk.ok); S.lastAuto = chk.ok;
