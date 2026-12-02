@@ -737,6 +737,22 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // ---------- filling the Word form ----------
+  // one line of a field value as Word runs: Arabic text in right-to-left runs, English words and stations (140+9) in left-to-right runs,
+  // so mixed lines like "تركيب Backing Rod + Sealant في الفاصل" keep their order in Word
+  function lineRuns(line, rPr) {
+    var hasRtl = /<w:rtl\b/.test(rPr || '');
+    var base = rPr ? rPr.replace(/<w:rtl\s*\/>|<w:rtl\s+w:val="[^"]*"\s*\/>/g, '') : '<w:rPr></w:rPr>';
+    // w:rtl must sit before w:cs / w:em / w:lang / w:eastAsianLayout in a run's properties
+    var put = function (tag) { var m = base.match(/<w:(?:cs|em|lang|eastAsianLayout|specVanish|oMath)\b/); return m ? base.slice(0, m.index) + tag + base.slice(m.index) : base.replace('</w:rPr>', tag + '</w:rPr>'); };
+    var rtlPr = put('<w:rtl/>'), ltrPr = put('<w:rtl w:val="0"/>');
+    if (!/[\u0600-\u06FF]/.test(line)) return '<w:r>' + (hasRtl ? rtlPr : (rPr || '')) + '<w:t xml:space="preserve">' + xmlEsc(line) + '</w:t></w:r>';
+    var out = '';
+    line.split(/(\d\+\d{3}|\d{3}\+\d|[A-Za-z][A-Za-z0-9]*(?:[ +\-.\/&]+[A-Za-z0-9]+)*)/).forEach(function (seg, si) {
+      if (!seg) return;
+      out += '<w:r>' + (si % 2 ? ltrPr : rtlPr) + '<w:t xml:space="preserve">' + xmlEsc(seg) + '</w:t></w:r>';
+    });
+    return out;
+  }
   function fillFieldsXml(xml, values) {
     Object.keys(values).forEach(function (name) {
       var re = new RegExp('<w:r\\b[^>]*>(?:(?!<\\/w:r>)[\\s\\S])*?<w:fldChar w:fldCharType="begin"\\s*\\/><\\/w:r>(?:(?!fldCharType="end")[\\s\\S])*?MERGEFIELD\\s+' + name + '\\b(?:(?!fldCharType="end")[\\s\\S])*?<w:fldChar w:fldCharType="end"\\s*\\/><\\/w:r>', 'g');
@@ -747,11 +763,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         var out = '';
         String(values[name] == null ? '' : values[name]).split(/\r?\n/).forEach(function (line, li) {
           if (li) out += '<w:r>' + rPr + '<w:br/></w:r>';
-          // stations go in their own left-to-right run so Word shows them exactly as written (140+9)
-          line.split(/(\d\+\d{3}|\d{3}\+\d)/).forEach(function (seg, si) {
-            if (!seg) return;
-            out += '<w:r>' + (si % 2 ? ltrPr : rPr) + '<w:t xml:space="preserve">' + xmlEsc(seg) + '</w:t></w:r>';
-          });
+          out += lineRuns(line, rPr);
         });
         return out || '<w:r>' + rPr + '<w:t></w:t></w:r>';
       });
@@ -764,7 +776,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       var out = '';
       String(values[name] == null ? '' : values[name]).split(/\r?\n/).forEach(function (line, li) {
         if (li) out += '<w:r>' + rPr + '<w:br/></w:r>';
-        line.split(/(\d\+\d{3}|\d{3}\+\d)/).forEach(function (seg, si) { if (seg) out += '<w:r>' + (si % 2 ? ltrPr : rPr) + '<w:t xml:space="preserve">' + xmlEsc(seg) + '</w:t></w:r>'; });
+        out += lineRuns(line, rPr);
       });
       return out || '<w:r>' + rPr + '<w:t></w:t></w:r>';
     });
@@ -934,9 +946,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // build full IR records from drafts (assigns serials)
+  function unquote(v) { return v == null ? v : String(v).replace(/^\s*"([\s\S]*)"\s*$/, '$1').replace(/""/g, '"').replace(/\r/g, '').trim(); }
   function finalize(log, drafts) {
     var nums = nextIrNumbers(log, drafts.length);
     return drafts.map(function (d, i) {
+      d = Object.assign({}, d, { desc: unquote(d.desc), item: unquote(d.item), subItem: unquote(d.subItem), unit: unquote(d.unit), formLoc: unquote(d.formLoc), blockText: unquote(d.blockText) });
       var B = log.blocks[d.block] || null;
       return {
         n: nums[i].n, ir: nums[i].log, formIr: formIrNo(log, nums[i].n, d.rev), rev: d.rev || 0, sub: 'L', unit: d.unit || 'Civil',
@@ -980,7 +994,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   function recordFromRow(log, r) {
     var n = irNum(r.ir), B = log.blocks[blockNum(r.block)];
-    return { n: n, ir: r.ir, rev: r.rev, formIr: formIrNo(log, n, r.rev), desc: r.desc, formItem: r.item, item: r.item, subItem: r.subItem, unit: r.unit, blockLabel: r.block, from: r.from, to: r.to, date: r.date || new Date(), formLoc: B ? formLocation(B) : String(r.loc || '').replace(/\s+/g, ' '), attempt: (+r.rev || 0) + 1 };
+    return { n: n, ir: r.ir, rev: r.rev, formIr: formIrNo(log, n, r.rev), desc: unquote(r.desc), formItem: unquote(r.item), item: r.item, subItem: r.subItem, unit: r.unit, blockLabel: r.block, from: r.from, to: r.to, date: r.date || new Date(), formLoc: B ? formLocation(B) : unquote(String(r.loc || '')), attempt: (+r.rev || 0) + 1 };
   }
 
   var api = {
