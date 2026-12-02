@@ -763,7 +763,7 @@
       var B = log.blocks[d.block] || null;
       return {
         n: nums[i].n, ir: nums[i].log, formIr: formIrNo(log, nums[i].n, d.rev), rev: d.rev || 0, sub: 'L', unit: d.unit || 'Civil',
-        blockLabel: B ? B.label : (d.block != null ? 'Block no  ' + d.block : (d.formLoc || '')), loc: B ? B.loc : (d.formLoc || ''),
+        blockLabel: B ? B.label : (d.blockText ? (/^\s*\d{1,3}\s*$/.test(d.blockText) ? 'Block no  ' + d.blockText.trim() : d.blockText) : (d.block != null ? 'Block no  ' + d.block : (d.formLoc || ''))), loc: B ? B.loc : (d.formLoc || ''),
         from: B && B.from != null ? stationStr(B.from) : '', to: B && B.to != null ? stationStr(B.to) : '',
         desc: d.desc, item: d.item, subItem: d.subItem, date: d.date, formItem: d.formItem || d.item,
         formLoc: d.formLoc || formLocation(B), attempt: (d.rev || 0) + 1, action: 'W', status: 'WAITING'

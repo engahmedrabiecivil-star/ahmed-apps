@@ -10,8 +10,8 @@ android {
         applicationId "com.ahmedrabie.irmaker"
         minSdk 29
         targetSdk 34
-        versionCode 15
-        versionName "1.7.6"
+        versionCode 16
+        versionName "1.7.7"
     }
 
     // fixed key so every new build installs as an update and keeps the saved log
