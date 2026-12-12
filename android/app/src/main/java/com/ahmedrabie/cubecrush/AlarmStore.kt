@@ -29,16 +29,16 @@ object AlarmStore {
             val at = o.getLong("at")
             if (at <= now) continue
             val id = o.getInt("id")
-            schedule(c, id, at, o.optString("title"), o.optString("body"))
+            schedule(c, id, at, o.optString("title"), o.optString("body"), o.optString("wa"))
             ids.add(id)
         }
         p.edit().putString("ids", ids.joinToString(",")).apply()
     }
 
-    fun schedule(c: Context, id: Int, at: Long, title: String, body: String) {
+    fun schedule(c: Context, id: Int, at: Long, title: String, body: String, wa: String = "") {
         val am = c.getSystemService(AlarmManager::class.java)
         val i = Intent(c, AlarmReceiver::class.java)
-            .putExtra("title", title).putExtra("body", body)
+            .putExtra("title", title).putExtra("body", body).putExtra("wa", wa)
         val pi = PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
         if (canExact) {

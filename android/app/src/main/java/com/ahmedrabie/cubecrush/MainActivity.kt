@@ -106,6 +106,10 @@ class MainActivity : Activity() {
             AlarmStore.schedule(ctx, AlarmStore.TEST_ID, System.currentTimeMillis() + 10_000L, title, body)
         }
 
+        @JavascriptInterface fun whatsapp(text: String, phone: String) {
+            runOnUiThread { WhatsApp.send(ctx, text, phone) }
+        }
+
         @JavascriptInterface fun copy(text: String) {
             runOnUiThread {
                 (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)

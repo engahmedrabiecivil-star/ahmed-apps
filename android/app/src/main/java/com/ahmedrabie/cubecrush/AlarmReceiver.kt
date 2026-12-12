@@ -11,6 +11,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setAction(AlarmService.ACTION_RING)
             .putExtra("title", intent.getStringExtra("title"))
             .putExtra("body", intent.getStringExtra("body"))
+            .putExtra("wa", intent.getStringExtra("wa"))
         ContextCompat.startForegroundService(context, s)
     }
 }

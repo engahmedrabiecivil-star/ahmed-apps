@@ -14,6 +14,8 @@
   button { font: 600 18px "Segoe UI", Tahoma, sans-serif; min-height: 58px; border: 0; cursor: pointer; text-transform: uppercase }
   #snooze { background: rgba(0,0,0,.32); color: #fff }
   #dismiss { background: #fff; color: #8a1414 }
+  #wa { background: #1f8a4c; color: #fff; width: 100% }
+  [hidden] { display: none !important }
   button:focus-visible { outline: 3px solid #ffd54f; outline-offset: 2px }
   @media (prefers-reduced-motion: no-preference) { body.ringing { animation: pulse 1s steps(2) infinite } }
   @keyframes pulse { 50% { background: #7f1010 } }
@@ -23,6 +25,7 @@
   <h1 id="title">Crush cubes now</h1>
   <div class="when" id="when"></div>
   <div class="list" id="body"></div>
+  <button id="wa" hidden>Send on WhatsApp</button>
   <div class="btns"><button id="snooze">Snooze</button><button id="dismiss">Dismiss</button></div>
   <audio id="snd" loop></audio>
 <script>
@@ -38,6 +41,7 @@
   setTimeout(() => { a.pause(); document.body.classList.remove('ringing') }, i.ring * 1000);
   document.getElementById('snooze').onclick = () => { a.pause(); window.alarm.snooze() };
   document.getElementById('dismiss').onclick = () => { a.pause(); window.alarm.dismiss() };
+  if (i.wa) { const w = document.getElementById('wa'); w.hidden = false; w.onclick = () => { a.pause(); window.alarm.whatsapp() }; }
   document.getElementById('dismiss').focus();
 })();
 </script>

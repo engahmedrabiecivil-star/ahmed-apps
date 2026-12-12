@@ -39,6 +39,7 @@ class AlarmService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var title = ""
     private var body = ""
+    private var wa = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -48,12 +49,13 @@ class AlarmService : Service() {
             ACTION_SNOOZE -> {
                 val mins = AlarmStore.prefs(this).getInt("snooze", 10)
                 AlarmStore.schedule(this, AlarmStore.SNOOZE_ID, System.currentTimeMillis() + mins * 60_000L,
-                    "Snoozed · $title", body)
+                    "Snoozed · $title", body, wa)
                 finishAlarm(); return START_NOT_STICKY
             }
         }
         title = intent?.getStringExtra("title") ?: "Crush cubes now"
         body = intent?.getStringExtra("body") ?: ""
+        wa = intent?.getStringExtra("wa") ?: ""
         createChannel()
         val n = buildNotification()
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -73,7 +75,7 @@ class AlarmService : Service() {
 
     private fun alarmScreenIntent() = Intent(this, AlarmActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-        .putExtra("title", title).putExtra("body", body)
+        .putExtra("title", title).putExtra("body", body).putExtra("wa", wa)
 
     private fun buildNotification(): Notification {
         val full = PendingIntent.getActivity(this, 1, alarmScreenIntent(),
@@ -96,6 +98,7 @@ class AlarmService : Service() {
             .setOngoing(true)
             .addAction(0, "Snooze", snooze)
             .addAction(0, "Dismiss", stop)
+            .also { b -> if (wa.isNotBlank()) b.addAction(0, "WhatsApp", waPending()) }
             .build()
     }
 
@@ -152,6 +155,9 @@ class AlarmService : Service() {
         }
     }
 
+    private fun waPending(): PendingIntent = PendingIntent.getActivity(this, 6, WhatsApp.pendingTarget(this, wa),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
     /** Ringing time is over: go quiet but leave a notification so the list is not lost. */
     private fun timeUp() {
         stopSound()
@@ -162,7 +168,9 @@ class AlarmService : Service() {
             .setContentTitle(title)
             .setContentText(body.replace('\n', ' '))
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(open).setAutoCancel(true).build()
+            .setContentIntent(open).setAutoCancel(true)
+            .also { b -> if (wa.isNotBlank()) b.addAction(0, "Send on WhatsApp", waPending()) }
+            .build()
         getSystemService(NotificationManager::class.java).notify(MISSED_ID, n)
         sendBroadcast(Intent(AlarmActivity.CLOSE).setPackage(packageName))
         finishAlarm()

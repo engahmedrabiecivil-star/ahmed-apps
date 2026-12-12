@@ -59,7 +59,7 @@ function soundUrl() {
 }
 
 function ring(a) {
-  alarmInfo = { title: a.title, body: a.body, ring: state.prefs.ring || 60, vol: state.prefs.vol || 0.9, snooze: state.prefs.snooze || 10, sound: soundUrl() };
+  alarmInfo = { title: a.title, body: a.body, wa: a.wa || '', ring: state.prefs.ring || 60, vol: state.prefs.vol || 0.9, snooze: state.prefs.snooze || 10, sound: soundUrl() };
   if (alarmWin && !alarmWin.isDestroyed()) alarmWin.destroy();
   alarmWin = new BrowserWindow({
     width: 560, height: 640, alwaysOnTop: true, resizable: true, minimizable: false, show: false,
@@ -95,11 +95,16 @@ ipcMain.on('testAlarm', (e, title, body) => {
   save();
 });
 ipcMain.on('copy', (e, text) => clipboard.writeText(text));
+function openWhatsApp(text, phone) {
+  shell.openExternal('https://api.whatsapp.com/send?' + (phone ? 'phone=' + encodeURIComponent(phone) + '&' : '') + 'text=' + encodeURIComponent(text));
+}
+ipcMain.on('whatsapp', (e, text, phone) => openWhatsApp(text, phone));
+ipcMain.on('alarm-wa', () => { if (alarmInfo && alarmInfo.wa) openWhatsApp(alarmInfo.wa, ''); if (alarmWin && !alarmWin.isDestroyed()) alarmWin.destroy(); });
 ipcMain.handle('alarm-info', () => alarmInfo);
 ipcMain.on('alarm-dismiss', () => { if (alarmWin && !alarmWin.isDestroyed()) alarmWin.destroy(); });
 ipcMain.on('alarm-snooze', () => {
   const mins = state.prefs.snooze || 10;
-  state.extra.push({ id: 999001, at: Date.now() + mins * 60e3, title: 'Snoozed · ' + alarmInfo.title, body: alarmInfo.body });
+  state.extra.push({ id: 999001, at: Date.now() + mins * 60e3, title: 'Snoozed · ' + alarmInfo.title, body: alarmInfo.body, wa: alarmInfo.wa });
   save();
   if (alarmWin && !alarmWin.isDestroyed()) alarmWin.destroy();
 });

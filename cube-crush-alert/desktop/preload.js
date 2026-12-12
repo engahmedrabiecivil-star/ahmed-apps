@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('Android', {
   setSound: (dataUrl) => ipcRenderer.send('setSound', dataUrl),
   testAlarm: (title, body) => ipcRenderer.send('testAlarm', title, body),
   copy: (text) => ipcRenderer.send('copy', text),
+  whatsapp: (text, phone) => ipcRenderer.send('whatsapp', text, phone || ''),
   permissions: () => '{"notif":true,"exact":true,"full":true,"battery":true}',
   fix: () => {}
 });

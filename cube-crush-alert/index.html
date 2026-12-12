@@ -110,6 +110,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}
 th{position:sticky;top:0;background:var(--sunk);font-weight:600}
+.warow{display:flex;flex-wrap:wrap;gap:8px}
+.wa{background:#1f8a4c;color:#fff;border-color:#1f8a4c}
+.wa.ghostwa{background:var(--surface);color:#1f8a4c;border-color:#1f8a4c}
 .note a{color:var(--accent);font-weight:600}
 .note{font-size:13px;color:var(--muted);border-inline-start:3px solid var(--warn);padding-inline-start:10px}
 .drop{border:2px dashed var(--line);border-radius:12px;padding:20px;text-align:center;background:var(--bg)}
@@ -194,9 +197,9 @@ function parseDate(v){
   return null;
 }
 /* ---------- state ---------- */
-const DEF_SET={t7:'07:30',t28:'07:30',eve:true,eveTime:'20:00',snooze:10,sound:'siren',vol:0.9,ring:60,offDays:[5],shift:'none',extra:'',t3on:true,t3from:null};
+const DEF_SET={t7:'07:30',t28:'07:30',eve:true,eveTime:'20:00',snooze:10,sound:'siren',vol:0.9,ring:60,offDays:[5],shift:'none',extra:'',t3on:true,t3from:null,wa:{head:'Cube crushing',contacts:[]}};
 let S={projects:[],active:0,marks:{},fired:{},settings:{...DEF_SET}};
-function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.projects){S=r;S.settings={...DEF_SET,...r.settings};S.fired=S.fired||{}}}catch(e){}
+function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.projects){S=r;S.settings={...DEF_SET,...r.settings};S.settings.wa={...DEF_SET.wa,...(r.settings&&r.settings.wa||{})};S.fired=S.fired||{}}}catch(e){}
   if(S.settings.t3on&&!S.settings.t3from){S.settings.t3from=todayYmd();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
   dropExamples();
   if(!S.projects.length){S.projects=[{name:'Example project',src:'Example data · import your register from the Register tab',sets:SAMPLE.map(r=>({id:r[0],card:r[1],el:r[2],loc:r[3],grade:r[4],pour:r[5],d7:r[6],d28:r[7],r7:!!r[8],r28:!!r[9]}))}]}}
@@ -241,9 +244,24 @@ const DESKTOP=NATIVE&&window.Android.platform==='windows';
 const APK_URL=(()=>{const h=location.hostname,r=location.pathname.split('/')[1];return h.endsWith('.github.io')&&r?'https://github.com/'+h.split('.')[0]+'/'+r+'/releases/download/cube-crush-latest/CubeCrushAlert.apk':'https://github.com/engahmedrabiecivil-star/ahmed-apps/releases/download/cube-crush-latest/CubeCrushAlert.apk'})();
 function hashId(k){let h=7;for(const c of k)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)%1000000+1000}
 function evText(e){const g={};for(const x of e.items)(g[x.a]=g[x.a]||[]).push(x.s.id+(x.d<todayYmd()?' (late)':''));return Object.keys(g).sort((a,b)=>a-b).map(a=>a+'-day: '+g[a].join(', ')).join('\n')}
+function normPhone(p){let d=String(p||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.length===11&&d.startsWith('01'))d='20'+d.slice(1);return d}
+function waMessage(items,label,projName){
+  const g={},t=todayYmd();for(const x of items.filter(x=>!x.done))(g[x.a]=g[x.a]||[]).push(x.s.id+(x.d<t?' (late)':''));
+  const ks=Object.keys(g).sort((a,b)=>a-b);if(!ks.length)return '';
+  return `*${(S.settings.wa.head||'Cube crushing').trim()} · ${label}*\n${projName||proj().name}\n\n`+ks.map(a=>`*${a}-day:* ${g[a].join(', ')}`).join('\n')+`\n\n_Cube Crush Alert_`;
+}
+function evWa(e){return waMessage(e.items,(e.kind==='eve'?'tomorrow ':'today ')+nice(e.day),e.proj)}
+function sendWa(text,phone){
+  if(!text){toast('Nothing left to crush in this list.');return}
+  const ph=normPhone(phone);
+  if(NATIVE&&Android.whatsapp){Android.whatsapp(text,ph);return}
+  window.open('https://api.whatsapp.com/send?'+(ph?'phone='+ph+'&':'')+'text='+encodeURIComponent(text),'_blank');
+}
+function waButtons(){const c=S.settings.wa.contacts||[];
+  return `<div class="warow"><button class="wa" data-wa="">WhatsApp · choose chats</button>${c.map((x,i)=>`<button class="wa ghostwa" data-wa="${i}">${esc(x.name||x.phone)}</button>`).join('')}</div>`}
 function evTitle(e){return (e.kind==='eve'?'Crushing tomorrow':'Crush cubes now')+' · '+e.proj}
 function syncNative(){if(!NATIVE)return;try{
-  const now=Date.now(),list=events(60).filter(e=>e.at>now&&e.kind!=='snooze').slice(0,300).map(e=>({id:hashId(e.key),at:e.at,title:evTitle(e),body:nice(e.day)+' · '+e.items.length+' sets\n'+evText(e)}));
+  const now=Date.now(),list=events(60).filter(e=>e.at>now&&e.kind!=='snooze').slice(0,300).map(e=>({id:hashId(e.key),at:e.at,title:evTitle(e),body:nice(e.day)+' · '+e.items.length+' sets\n'+evText(e),wa:evWa(e)}));
   Android.setPrefs(JSON.stringify({ring:S.settings.ring,vol:S.settings.vol,snooze:S.settings.snooze}));
   Android.schedule(JSON.stringify(list));
 }catch(err){}}
@@ -339,7 +357,7 @@ function vToday(){
     <button class="tile" data-f="today" aria-pressed="${filter==='today'}"><div class="n">${pend(b.today)}</div><div class="l">Today</div></button>
     <button class="tile" data-f="tomorrow" aria-pressed="${filter==='tomorrow'}"><div class="n">${pend(b.tomorrow)}</div><div class="l">Tomorrow</div></button>
   </div>
-  <div class="ghead" style="margin-top:4px"><h2>${label}</h2>${items.some(x=>!x.done)?'<button id="copyBtn">Copy list</button>':''}</div>
+  <div class="ghead" style="margin-top:4px"><h2>${label}</h2>${items.some(x=>!x.done)?'<button id="copyBtn">Copy list</button>':''}</div>${items.some(x=>!x.done)?waButtons():''}
   <div class="group" style="gap:14px">${groupHtml(items,empty)}</div>`;
 }
 function vCal(){
@@ -352,7 +370,7 @@ function vCal(){
   return `<div class="cal"><div class="calhead"><button id="pm" aria-label="Previous month">‹</button><h2>${MN[mo-1]} ${first.slice(0,4)}</h2><button id="nm" aria-label="Next month">›</button></div>
    <div class="grid7">${DN.map(d=>`<div class="dn">${d.slice(0,2)}</div>`).join('')}${cells}</div>
    <div class="row muted" style="font-size:12px;margin-top:8px;gap:12px"><span><span class="chip a7">n</span> 7-day only</span><span><span class="chip a28">n</span> includes 28-day</span></div></div>
-   <div class="ghead"><h2>${nice(calSel)}</h2>${sel.some(x=>!x.done)?'<button id="copyBtn">Copy list</button>':''}</div>
+   <div class="ghead"><h2>${nice(calSel)}</h2>${sel.some(x=>!x.done)?'<button id="copyBtn">Copy list</button>':''}</div>${sel.some(x=>!x.done)?waButtons():''}
    <div class="group" style="gap:14px">${groupHtml(sel,'No crushing scheduled on this day.')}</div>`;
 }
 let pending=null;
@@ -450,6 +468,13 @@ function vSet(){
    <div class="row"><label class="row" style="flex:none;min-width:0"><input type="checkbox" id="s-eve" ${st.eve?'checked':''} style="width:22px;height:22px"> Evening-before reminder at</label><input type="time" id="s-eveTime" value="${st.eveTime}"></div>
    <div class="row"><label class="field"><span>Snooze (minutes)</span><select id="s-snooze">${[5,10,15,30].map(n=>`<option ${n==st.snooze?'selected':''}>${n}</option>`).join('')}</select></label>
    <label class="field"><span>Ring for (seconds)</span><select id="s-ring">${[30,60,120,300].map(n=>`<option ${n==st.ring?'selected':''}>${n}</option>`).join('')}</select></label></div></div>
+  <div class="panel"><h2>WhatsApp</h2>
+   <p class="muted" style="margin:0">${NATIVE&&!DESKTOP?'When the alarm rings, tap <b>Send on WhatsApp</b> on the red screen, pick the group and the people, then Send. The message has the set numbers for that day.':'Each crushing list has a WhatsApp button that writes the message with the set numbers. You pick the chat and press Send.'}</p>
+   <label class="field"><span>Message title</span><input type="text" id="s-wahead" value="${esc(S.settings.wa.head)}"></label>
+   <div class="field"><span>People with their own button (optional)</span>
+   ${(S.settings.wa.contacts||[]).map((c,i)=>`<div class="row"><span style="flex:1">${esc(c.name)} <span class="muted mono">+${esc(normPhone(c.phone))}</span></span><button data-delwa="${i}">Remove</button></div>`).join('')||'<span class="muted" style="font-size:13px">None yet. Groups are picked in WhatsApp itself.</span>'}</div>
+   <div class="row"><input type="text" id="s-waname" placeholder="Name, e.g. Lab engineer" style="flex:1;min-width:140px"><input type="text" id="s-waphone" inputmode="tel" placeholder="01xxxxxxxxx" style="flex:1;min-width:140px"><button id="s-waadd">Add</button></div>
+   <div class="row"><button id="s-watry">Try it with today's list</button></div></div>
   <div class="panel"><h2>Alarm sound</h2>
    <div class="row"><label class="field"><span>Sound</span><select id="s-sound"><option value="siren" ${st.sound==='siren'?'selected':''}>Built-in air-raid siren</option><option value="custom" ${st.sound==='custom'?'selected':''}>My own audio file</option></select></label>
    <label class="field"><span>Volume</span><input type="range" id="s-vol" min="0.1" max="1" step="0.05" value="${st.vol}"></label></div>
@@ -465,6 +490,10 @@ function bindSettings(){
   const st=S.settings,up=()=>{save();status()};
   for(const k of['t7','t28','eveTime','shift','extra'])$('#s-'+k).onchange=e=>{st[k]=e.target.value;up();if(k==='shift'||k==='extra')render()};
   $('#s-eve').onchange=e=>{st.eve=e.target.checked;up()};
+  $('#s-wahead').onchange=e=>{st.wa.head=e.target.value;up()};
+  $('#s-waadd').onclick=()=>{const n=$('#s-waname').value.trim(),ph=normPhone($('#s-waphone').value);if(ph.length<10){toast('Type the number with its code, e.g. 01012345678.');return}st.wa.contacts=(st.wa.contacts||[]).concat([{name:n||('+'+ph),phone:ph}]);up();render();toast('Saved')};
+  document.querySelectorAll('[data-delwa]').forEach(b=>b.onclick=()=>{st.wa.contacts.splice(+b.dataset.delwa,1);up();render()});
+  $('#s-watry').onclick=()=>{const b=bucket();const items=b.today.concat(b.over);const m=waMessage(items,'today '+nice(todayYmd()));sendWa(m||waMessage(b.tomorrow,'tomorrow '+nice(addD(todayYmd(),1))),'')};
   $('#s-t3on').onchange=e=>{st.t3on=e.target.checked;if(st.t3on&&!st.t3from)st.t3from=todayYmd();up();render()};
   $('#s-t3from').onchange=e=>{if(e.target.value){st.t3from=e.target.value;up();render()}};
   $('#s-snooze').onchange=e=>{st.snooze=+e.target.value;up()};
@@ -485,6 +514,9 @@ function render(){
   bindMarks();
   document.querySelectorAll('[data-perm]').forEach(b=>b.onclick=()=>Android.fix(b.dataset.perm));
   document.querySelectorAll('.tile').forEach(t=>t.onclick=()=>{filter=t.dataset.f;render()});
+  document.querySelectorAll('[data-wa]').forEach(btn=>btn.onclick=()=>{const b=bucket();const items=view==='cal'?tests().filter(x=>x.d===calSel):filter==='over'?b.over:b[filter];
+    const label=view==='cal'?nice(calSel):filter==='over'?'overdue':(filter==='today'?'today ':'tomorrow ')+nice(filter==='today'?todayYmd():addD(todayYmd(),1));
+    const c=btn.dataset.wa===''?null:S.settings.wa.contacts[+btn.dataset.wa];sendWa(waMessage(items,label),c?c.phone:'')});
   const cb=$('#copyBtn');if(cb)cb.onclick=()=>{const b=bucket();const items=view==='cal'?tests().filter(x=>x.d===calSel):filter==='over'?b.over:b[filter];const txt=copyText(items,view==='cal'?nice(calSel):filter==='over'?'overdue':nice(filter==='today'?todayYmd():addD(todayYmd(),1)));
     if(NATIVE){Android.copy(txt);toast('List copied');return}navigator.clipboard.writeText(txt).then(()=>toast('List copied'),()=>toast('Copy blocked here'))};
   if(view==='cal'){document.querySelectorAll('.day').forEach(d=>d.onclick=()=>{calSel=d.dataset.d;render()});

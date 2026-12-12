@@ -76,6 +76,18 @@ class AlarmActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(10) })
         row.addView(btn("Dismiss", "#FFFFFF", "#8A1414", AlarmService.ACTION_STOP),
             LinearLayout.LayoutParams(0, dp(64), 1f))
+        val wa = i.getStringExtra("wa") ?: ""
+        if (wa.isNotBlank()) {
+            val send = Button(this).apply {
+                text = "Send on WhatsApp"; textSize = 18f; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#1F8A4C"))
+                setOnClickListener {
+                    startService(Intent(this@AlarmActivity, AlarmService::class.java).setAction(AlarmService.ACTION_STOP))
+                    WhatsApp.send(this@AlarmActivity, wa)
+                    finish()
+                }
+            }
+            root.addView(send, LinearLayout.LayoutParams(-1, dp(64)).apply { bottomMargin = dp(10) })
+        }
         root.addView(row)
         setContentView(root)
     }
